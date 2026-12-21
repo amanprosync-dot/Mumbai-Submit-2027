@@ -2,6 +2,9 @@
 /* ===== CONFIG — set these before going live ===== */
 const FORM_ENDPOINT =
   "https://connect.pabbly.com/webhook-listener/webhook/IjU3NjYwNTZmMDYzNjA0Mzc1MjY1NTUzMyI_3D_pc/IjU3NjcwNTZiMDYzNTA0Mzc1MjY0NTUzNjUxMzUi_pc"; // Pabbly webhook; e.g. your FlexiFunnels / CRM webhook URL (receives JSON POST)
+// Google Sheet (Apps Script web app URL, ends with /exec). Receives every lead + tracking data. See apps-script/Code.gs
+const SHEET_ENDPOINT =
+  "https://script.google.com/macros/s/AKfycbxhxZUCpNkb20g-3asBcNQziA-9zXyioCvgU_VU4osFIDliGRLH26Ny2I_NKNCFOUxg/exec";
 const API_BASE = ""; // "" = same domain (Vercel). Set a full URL if the API is hosted elsewhere. Stores leads/events in MongoDB.
 const PAYMENT_URLS = {
   // Razorpay / payment page per pass; leave "" to show a confirmation message instead
@@ -185,7 +188,7 @@ const COUPLE_PASSES = ["Couple", "VIP Couple"]; // passes that also collect the 
     }
     let utm = {};
     new URLSearchParams(location.search).forEach((v, k) => {
-      if (/^(utm_|fbclid|gclid)/.test(k)) utm[k] = v;
+      if (/^(utm_|fbclid|gclid|gbraid|wbraid)/.test(k)) utm[k] = v;
     });
     // Remember where the visitor first arrived from (full landing URL + external referrer),
     // so the lead keeps its true source even after they navigate or return later.
@@ -340,6 +343,36 @@ const COUPLE_PASSES = ["Couple", "VIP Couple"]; // passes that also collect the 
         source: "mumbai-2027",
       };
       api("register", { ...payload, referrer: firstRef, landingUrl });
+      // Tracking details for the Google Sheet / webhook
+      const ua = navigator.userAgent;
+      const track = {
+        utm_source: utm.utm_source || "",
+        utm_medium: utm.utm_medium || "",
+        utm_campaign: utm.utm_campaign || "",
+        utm_term: utm.utm_term || "",
+        utm_content: utm.utm_content || "",
+        gclid: utm.gclid || "",
+        gbraid: utm.gbraid || "",
+        wbraid: utm.wbraid || "",
+        fbclid: utm.fbclid || "",
+        referrer: firstRef || "",
+        landingUrl,
+        page: location.href,
+        device: /iPad|Tablet/i.test(ua) ? "Tablet" : /Mobi|Android|iPhone/i.test(ua) ? "Mobile" : "Desktop",
+        screen: screen.width + "x" + screen.height,
+        language: navigator.language || "",
+        userAgent: ua,
+      };
+      Object.assign(payload, track);
+      if (SHEET_ENDPOINT)
+        try {
+          fetch(SHEET_ENDPOINT, {
+            method: "POST",
+            mode: "no-cors",
+            body: new URLSearchParams(Object.entries(payload).map(([k, v]) => [k, String(v)])),
+            keepalive: true,
+          }).catch(() => {});
+        } catch (_) {}
       try {
         localStorage.setItem(
           "lastReg",

@@ -1,0 +1,151 @@
+/**
+ * Mumbai AI Summit 2027 — lead capture into Google Sheets
+ *
+ * SETUP
+ * 1. Open your Google Sheet -> Extensions -> Apps Script, paste this file.
+ * 2. Make sure the tab is named exactly "Mumbai" (it is created automatically if missing).
+ * 3. Deploy -> New deployment -> type "Web app"
+ *      Execute as: Me      Who has access: Anyone
+ *    Copy the Web app URL (ends with /exec).
+ * 4. Paste that URL into SHEET_ENDPOINT at the top of js/main.js and redeploy the site.
+ * 5. After changing this script, use Deploy -> Manage deployments -> Edit -> New version.
+ */
+
+const SHEET_NAME = "Mumbai";
+
+// Column order in the sheet. key = field name sent by the form (null = computed here)
+const COLUMNS = [
+  ["Timestamp", null],
+  ["Name", "name"],
+  ["Email", "email"],
+  ["Phone", "phone"],
+  ["Pass", "pass"],
+  ["State", "state"],
+  ["Committed", "committed"],
+  ["Partner Name", "partnerName"],
+  ["Partner Email", "partnerEmail"],
+  ["Partner Phone", "partnerPhone"],
+  ["Consent", "consent"],
+  ["Consent At", "consentAt"],
+  ["Form Source", "source"],
+  ["UTM Source", "utm_source"],
+  ["UTM Medium", "utm_medium"],
+  ["UTM Campaign", "utm_campaign"],
+  ["UTM Term", "utm_term"],
+  ["UTM Content", "utm_content"],
+  ["Channel (derived)", null],
+  ["gclid", "gclid"],
+  ["gbraid", "gbraid"],
+  ["wbraid", "wbraid"],
+  ["fbclid", "fbclid"],
+  ["Referrer", "referrer"],
+  ["Landing URL", "landingUrl"],
+  ["Page", "page"],
+  ["Device", "device"],
+  ["Screen", "screen"],
+  ["Language", "language"],
+  ["User Agent", "userAgent"],
+];
+
+function doPost(e) {
+  const lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(20000);
+    const p = readParams_(e);
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
+    ensureHeaders_(sh);
+
+    const row = COLUMNS.map(function (c) {
+      if (c[0] === "Timestamp") return new Date();
+      if (c[0] === "Channel (derived)") return deriveChannel_(p);
+      return clean_(p[c[1]]);
+    });
+    // Write as plain text so phone numbers / URLs / "=..." values are never reinterpreted
+    const r = sh.getLastRow() + 1;
+    const range = sh.getRange(r, 1, 1, row.length);
+    range.setNumberFormat("@");
+    range.setValues([row]);
+    sh.getRange(r, 1).setNumberFormat("dd-mmm-yyyy hh:mm:ss").setValue(new Date());
+    return json_({ ok: true });
+  } catch (err) {
+    return json_({ ok: false, error: String(err) });
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+// Opening the URL in a browser is just a health check
+function doGet() {
+  return json_({ ok: true, sheet: SHEET_NAME });
+}
+
+function readParams_(e) {
+  const p = Object.assign({}, (e && e.parameter) || {});
+  if (e && e.postData && e.postData.contents && /json/i.test(e.postData.type || "")) {
+    try { Object.assign(p, JSON.parse(e.postData.contents)); } catch (_) {}
+  }
+  return p;
+}
+
+// Neutralise spreadsheet formula injection and trim
+function clean_(v) {
+  v = v == null ? "" : String(v).trim();
+  return /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+
+function ensureHeaders_(sh) {
+  const names = COLUMNS.map(function (c) { return c[0]; });
+  const cur = sh.getLastRow() ? sh.getRange(1, 1, 1, names.length).getValues()[0] : [];
+  if (cur.join("|") !== names.join("|")) {
+    sh.getRange(1, 1, 1, names.length).setValues([names]).setFontWeight("bold").setBackground("#e8eaf6");
+    sh.setFrozenRows(1);
+  }
+}
+
+// Work out the marketing channel from click ids, UTMs, then referrer
+function deriveChannel_(p) {
+  const src = (p.utm_source || "").toLowerCase();
+  const med = (p.utm_medium || "").toLowerCase();
+  const ref = (p.referrer || "").toLowerCase();
+  const paid = /cpc|ppc|paid|paidsocial|paid_social|display|cpm|cpv|ads?$/.test(med);
+
+  if (p.gclid || p.gbraid || p.wbraid) return "Google Ads";
+  if (src.indexOf("google") > -1 && paid) return "Google Ads";
+  if (p.fbclid || /facebook|instagram|^fb$|^ig$|meta/.test(src)) {
+    if (/instagram|^ig$/.test(src) || /instagram/.test(ref)) return paid ? "Instagram Ads" : "Instagram";
+    return paid ? "Meta Ads" : "Facebook";
+  }
+  if (src) {
+    if (/whatsapp|^wa$/.test(src)) return "WhatsApp";
+    if (/linkedin/.test(src)) return paid ? "LinkedIn Ads" : "LinkedIn";
+    if (/youtube/.test(src)) return "YouTube";
+    if (/email|newsletter|mailchimp|sendgrid/.test(src) || med === "email") return "Email";
+    if (/sms/.test(src) || med === "sms") return "SMS";
+    if (/twitter|^x$/.test(src)) return "Twitter / X";
+    if (/telegram/.test(src)) return "Telegram";
+    if (/google/.test(src)) return "Google (organic)";
+    return paid ? "Paid - " + src : "Campaign - " + src;
+  }
+  if (ref) {
+    if (/instagram/.test(ref)) return "Instagram";
+    if (/facebook|fb\.com|fb\.me|messenger/.test(ref)) return "Facebook";
+    if (/linkedin|lnkd\.in/.test(ref)) return "LinkedIn";
+    if (/youtube|youtu\.be/.test(ref)) return "YouTube";
+    if (/whatsapp|wa\.me/.test(ref)) return "WhatsApp";
+    if (/t\.co|twitter|x\.com/.test(ref)) return "Twitter / X";
+    if (/google\./.test(ref)) return "Google (organic)";
+    if (/bing\.|duckduckgo|yahoo/.test(ref)) return "Search (organic)";
+    return "Referral - " + hostOf_(ref);
+  }
+  return "Direct";
+}
+
+function hostOf_(u) {
+  const m = String(u).match(/^https?:\/\/([^\/?#]+)/i);
+  return m ? m[1] : u;
+}
+
+function json_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
