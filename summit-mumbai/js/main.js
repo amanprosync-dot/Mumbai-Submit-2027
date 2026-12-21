@@ -403,8 +403,12 @@ const COUPLE_PASSES = ["Couple", "VIP Couple"]; // passes that also collect the 
         });
       if (url) {
         const u = new URL(url);
+        // Razorpay Payment Pages prefill by field name (lowercase, underscores): email, phone, full_name.
+        // name / contact are kept for Payment Links / checkout-style pages.
+        u.searchParams.set("full_name", payload.name);
         u.searchParams.set("name", payload.name);
         u.searchParams.set("email", payload.email);
+        u.searchParams.set("phone", phone);
         u.searchParams.set("contact", payload.phone);
         const href = u.toString();
         if (payWin && !payWin.closed) payWin.location.href = href;
