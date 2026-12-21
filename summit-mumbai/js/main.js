@@ -8,11 +8,11 @@ const SHEET_ENDPOINT =
 const API_BASE = ""; // "" = same domain (Vercel). Set a full URL if the API is hosted elsewhere. Stores leads/events in MongoDB.
 const PAYMENT_URLS = {
   // Razorpay / payment page per pass; leave "" to show a confirmation message instead
-  Women: "https://rzp.io/rzp/NclhUxo",
-  Men: "https://rzp.io/rzp/J5TWbOT",
-  Couple: "https://rzp.io/rzp/03ahbKZG",
-  VIP: "https://rzp.io/rzp/LXdR7KJk",
-  "VIP Couple": "https://rzp.io/rzp/LLwQClO",
+  Women: "https://pages.razorpay.com/pl_Tkakqwa1ytSI1r/view",
+  Men: "https://pages.razorpay.com/pl_TkacjCWzkBtRC0/view", // long URL: supports prefill (short rzp.io link: https://rzp.io/rzp/J5TWbOT)
+  Couple: "https://pages.razorpay.com/pl_Tkas73k4dvpUDn/view",
+  VIP: "https://pages.razorpay.com/pl_To7QrXXkHN3EWz/view",
+  "VIP Couple": "https://pages.razorpay.com/pl_U1CHifPqoaLTGY/view",
 };
 const COUPLE_PASSES = ["Couple", "VIP Couple"]; // passes that also collect the partner's details
 
