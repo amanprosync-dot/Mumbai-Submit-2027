@@ -4,7 +4,7 @@ const FORM_ENDPOINT =
   "https://connect.pabbly.com/webhook-listener/webhook/IjU3NjYwNTZmMDYzNjA0Mzc1MjY1NTUzMyI_3D_pc/IjU3NjcwNTZiMDYzNTA0Mzc1MjY0NTUzNjUxMzUi_pc"; // Pabbly webhook; e.g. your FlexiFunnels / CRM webhook URL (receives JSON POST)
 // Google Sheet (Apps Script web app URL, ends with /exec). Receives every lead + tracking data. See apps-script/Code.gs
 const SHEET_ENDPOINT =
-  "https://script.google.com/macros/s/AKfycbxhxZUCpNkb20g-3asBcNQziA-9zXyioCvgU_VU4osFIDliGRLH26Ny2I_NKNCFOUxg/exec";
+  "https://script.google.com/macros/s/AKfycbzoaMN5HVTGuhaCdoj8KaZSI6K8Iy1gDONsxZ68v5qQ9V8pfYymZnYDsu_54GNSJrJK/exec";
 const API_BASE = ""; // "" = same domain (Vercel). Set a full URL if the API is hosted elsewhere. Stores leads/events in MongoDB.
 const PAYMENT_URLS = {
   // Razorpay / payment page per pass; leave "" to show a confirmation message instead
