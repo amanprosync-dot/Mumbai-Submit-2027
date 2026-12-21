@@ -183,10 +183,26 @@ const COUPLE_PASSES = ["Couple", "VIP Couple"]; // passes that also collect the 
     } catch (_) {
       sid = sid || String(Date.now());
     }
-    const utm = {};
+    let utm = {};
     new URLSearchParams(location.search).forEach((v, k) => {
       if (/^(utm_|fbclid|gclid)/.test(k)) utm[k] = v;
     });
+    // Remember where the visitor first arrived from (full landing URL + external referrer),
+    // so the lead keeps its true source even after they navigate or return later.
+    let landingUrl = location.href,
+      firstRef = document.referrer || "";
+    try {
+      const ext = firstRef && new URL(firstRef).host !== location.host ? firstRef : "";
+      const saved = JSON.parse(localStorage.getItem("ft") || "null");
+      if (saved && !Object.keys(utm).length) {
+        landingUrl = saved.landingUrl;
+        firstRef = saved.referrer;
+        utm = saved.utm || {};
+      } else if (!saved || Object.keys(utm).length) {
+        firstRef = ext;
+        localStorage.setItem("ft", JSON.stringify({ landingUrl, referrer: firstRef, utm }));
+      }
+    } catch (_) {}
     const api = (path, data) => {
       try {
         fetch(API_BASE + "/api/" + path, {
@@ -323,7 +339,7 @@ const COUPLE_PASSES = ["Couple", "VIP Couple"]; // passes that also collect the 
         consentAt: new Date().toISOString(),
         source: "mumbai-2027",
       };
-      api("register", { ...payload, referrer: document.referrer });
+      api("register", { ...payload, referrer: firstRef, landingUrl });
       try {
         localStorage.setItem(
           "lastReg",

@@ -325,7 +325,32 @@
               timeStyle: "short",
             })
           : "";
-      const src = (r) => (r.utm && r.utm.utm_source) || "direct";
+      // Where the lead came from: a readable label plus the complete URL they landed on / referrer.
+      const HOSTS = [
+        [/instagram|^l\.instagram/, "Instagram"], [/facebook|fb\.com|fb\.me|^m\.me|messenger/, "Facebook"],
+        [/linkedin|lnkd\.in/, "LinkedIn"], [/youtube|youtu\.be/, "YouTube"], [/whatsapp|wa\.me/, "WhatsApp"],
+        [/^t\.co$|twitter|x\.com/, "Twitter / X"], [/google\./, "Google"], [/bing\./, "Bing"], [/telegram|t\.me/, "Telegram"],
+      ];
+      function srcInfo(r) {
+        const u = r.utm || {};
+        let host = "";
+        try { host = new URL(r.referrer).host.toLowerCase(); } catch (_) {}
+        let label = "";
+        if (u.utm_source) label = u.utm_source + (u.utm_medium ? " / " + u.utm_medium : "") + (u.utm_campaign ? " / " + u.utm_campaign : "");
+        else if (u.gclid) label = "Google Ads";
+        else if (u.fbclid) label = "Facebook / Instagram (Meta)";
+        else if (host) label = (HOSTS.find((h) => h[0].test(host)) || [0, host])[1] + " (referral)";
+        else label = "Direct";
+        const url = r.landingUrl || r.page || "";
+        const full = url || r.referrer || "";
+        return { label, url, ref: r.referrer || "", full };
+      }
+      const src = (r) => srcInfo(r).label;
+      const srcCell = (r) => {
+        const i = srcInfo(r);
+        const link = (v) => (/^https?:\/\//.test(v) ? `<a href="${esc(v)}" target="_blank" rel="noopener noreferrer">${esc(v)}</a>` : esc(v));
+        return `<b>${esc(i.label)}</b>${i.url ? `<br><small style="word-break:break-all">Landing: ${link(i.url)}</small>` : ""}<br><small style="word-break:break-all">Referrer: ${i.ref ? link(i.ref) : "none (direct / app / typed)"}</small>`;
+      };
       let D = null;
       async function load() {
         const btn = $("rf"),
@@ -441,7 +466,7 @@
           rows()
             .map(
               (r) =>
-                `<tr><td>${dt(r.createdAt)}</td><td>${esc(r.name)}${r.partner ? `<br><small>+ ${esc(r.partner.name)}</small>` : ""}</td><td>${esc(r.email)}${r.partner && r.partner.email ? `<br><small>${esc(r.partner.email)}</small>` : ""}</td><td>${esc(r.phone)}${r.partner ? `<br><small>${esc(r.partner.phone)}</small>` : ""}</td><td>${esc(r.pass)}</td><td>${esc(r.state)}</td><td>${esc(r.committed)}</td><td><span class="tag ${cls(st(r))}">${st(r)}</span>${r.paid && r.paymentSource === "thankyou" ? `<br><small>via thank-you page${r.paymentVerified ? "" : " (unverified)"}</small>` : ""}</td><td>${ver(r)}</td><td>${esc(src(r))}</td></tr>`,
+                `<tr><td>${dt(r.createdAt)}</td><td>${esc(r.name)}${r.partner ? `<br><small>+ ${esc(r.partner.name)}</small>` : ""}</td><td>${esc(r.email)}${r.partner && r.partner.email ? `<br><small>${esc(r.partner.email)}</small>` : ""}</td><td>${esc(r.phone)}${r.partner ? `<br><small>${esc(r.partner.phone)}</small>` : ""}</td><td>${esc(r.pass)}</td><td>${esc(r.state)}</td><td>${esc(r.committed)}</td><td><span class="tag ${cls(st(r))}">${st(r)}</span>${r.paid && r.paymentSource === "thankyou" ? `<br><small>via thank-you page${r.paymentVerified ? "" : " (unverified)"}</small>` : ""}</td><td>${ver(r)}</td><td style="min-width:260px;max-width:420px">${srcCell(r)}</td></tr>`,
             )
             .join("") || '<tr><td colspan="10">No results</td></tr>';
       }
@@ -487,6 +512,8 @@
           "paidAt",
           "verifiedBy",
           "source",
+          "landingUrl",
+          "referrer",
         ];
         const c = (v) => {
           v = String(v == null ? "" : v);
@@ -496,7 +523,7 @@
         const t = [h.join(",")]
           .concat(
             rows().map((r) =>
-              h.map((k) => c(k === "source" ? src(r) : k === "paymentStatus" ? st(r) : k === "verifiedBy" ? (r.paid ? (r.confirmWebhook && r.confirmThankyou ? "Both" : r.confirmWebhook ? "Webhook only" : r.confirmThankyou ? "Thank-you page only" : "") : "") : r[k])).join(","),
+              h.map((k) => c(k === "source" ? src(r) : k === "landingUrl" ? srcInfo(r).url : k === "referrer" ? srcInfo(r).ref : k === "paymentStatus" ? st(r) : k === "verifiedBy" ? (r.paid ? (r.confirmWebhook && r.confirmThankyou ? "Both" : r.confirmWebhook ? "Webhook only" : r.confirmThankyou ? "Thank-you page only" : "") : "") : r[k])).join(","),
             ),
           )
           .join("\n");
