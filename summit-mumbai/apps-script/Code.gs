@@ -8,13 +8,23 @@
  *      Execute as: Me      Who has access: Anyone
  *    Copy the Web app URL (ends with /exec).
  * 4. Paste that URL into SHEET_ENDPOINT at the top of js/main.js and redeploy the site.
+ *
+ * ALREADY HAVE OTHER SCRIPTS IN THIS PROJECT?
+ *  - Every name here is prefixed "mum"/"MUM_" so it cannot clash with your other files.
+ *  - Only ONE doPost / doGet can exist per project. If another file already defines them,
+ *    delete the doPost/doGet block at the bottom of this file and call
+ *    mumHandlePost(e) / mumHandleGet() from your existing doPost / doGet
+ *    (e.g. route on e.parameter.source === "mumbai-2027").
+ *
  * 5. After changing this script, use Deploy -> Manage deployments -> Edit -> New version.
  */
 
-const SHEET_NAME = "Mumbai";
+const MUM_SHEET_NAME = "Mumbai";
+// Leave "" when this script is bound to the Sheet. For a standalone project paste the Sheet ID here.
+const MUM_SHEET_ID = "";
 
 // Column order in the sheet. key = field name sent by the form (null = computed here)
-const COLUMNS = [
+const MUM_COLUMNS = [
   ["Timestamp", null],
   ["Name", "name"],
   ["Email", "email"],
@@ -47,19 +57,19 @@ const COLUMNS = [
   ["User Agent", "userAgent"],
 ];
 
-function doPost(e) {
+function mumHandlePost(e) {
   const lock = LockService.getScriptLock();
   try {
     lock.waitLock(20000);
-    const p = readParams_(e);
-    const ss = SpreadsheetApp.getActiveSpreadsheet();
-    const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
-    ensureHeaders_(sh);
+    const p = mumReadParams_(e);
+    const ss = MUM_SHEET_ID ? SpreadsheetApp.openById(MUM_SHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+    const sh = ss.getSheetByName(MUM_SHEET_NAME) || ss.insertSheet(MUM_SHEET_NAME);
+    mumEnsureHeaders_(sh);
 
-    const row = COLUMNS.map(function (c) {
+    const row = MUM_COLUMNS.map(function (c) {
       if (c[0] === "Timestamp") return new Date();
-      if (c[0] === "Channel (derived)") return deriveChannel_(p);
-      return clean_(p[c[1]]);
+      if (c[0] === "Channel (derived)") return mumDeriveChannel_(p);
+      return mumClean_(p[c[1]]);
     });
     // Write as plain text so phone numbers / URLs / "=..." values are never reinterpreted
     const r = sh.getLastRow() + 1;
@@ -67,20 +77,20 @@ function doPost(e) {
     range.setNumberFormat("@");
     range.setValues([row]);
     sh.getRange(r, 1).setNumberFormat("dd-mmm-yyyy hh:mm:ss").setValue(new Date());
-    return json_({ ok: true });
+    return mumJson_({ ok: true });
   } catch (err) {
-    return json_({ ok: false, error: String(err) });
+    return mumJson_({ ok: false, error: String(err) });
   } finally {
     try { lock.releaseLock(); } catch (_) {}
   }
 }
 
 // Opening the URL in a browser is just a health check
-function doGet() {
-  return json_({ ok: true, sheet: SHEET_NAME });
+function mumHandleGet() {
+  return mumJson_({ ok: true, sheet: MUM_SHEET_NAME });
 }
 
-function readParams_(e) {
+function mumReadParams_(e) {
   const p = Object.assign({}, (e && e.parameter) || {});
   if (e && e.postData && e.postData.contents && /json/i.test(e.postData.type || "")) {
     try { Object.assign(p, JSON.parse(e.postData.contents)); } catch (_) {}
@@ -89,13 +99,13 @@ function readParams_(e) {
 }
 
 // Neutralise spreadsheet formula injection and trim
-function clean_(v) {
+function mumClean_(v) {
   v = v == null ? "" : String(v).trim();
   return /^[=+\-@]/.test(v) ? "'" + v : v;
 }
 
-function ensureHeaders_(sh) {
-  const names = COLUMNS.map(function (c) { return c[0]; });
+function mumEnsureHeaders_(sh) {
+  const names = MUM_COLUMNS.map(function (c) { return c[0]; });
   const cur = sh.getLastRow() ? sh.getRange(1, 1, 1, names.length).getValues()[0] : [];
   if (cur.join("|") !== names.join("|")) {
     sh.getRange(1, 1, 1, names.length).setValues([names]).setFontWeight("bold").setBackground("#e8eaf6");
@@ -104,7 +114,7 @@ function ensureHeaders_(sh) {
 }
 
 // Work out the marketing channel from click ids, UTMs, then referrer
-function deriveChannel_(p) {
+function mumDeriveChannel_(p) {
   const src = (p.utm_source || "").toLowerCase();
   const med = (p.utm_medium || "").toLowerCase();
   const ref = (p.referrer || "").toLowerCase();
@@ -136,16 +146,20 @@ function deriveChannel_(p) {
     if (/t\.co|twitter|x\.com/.test(ref)) return "Twitter / X";
     if (/google\./.test(ref)) return "Google (organic)";
     if (/bing\.|duckduckgo|yahoo/.test(ref)) return "Search (organic)";
-    return "Referral - " + hostOf_(ref);
+    return "Referral - " + mumHostOf_(ref);
   }
   return "Direct";
 }
 
-function hostOf_(u) {
+function mumHostOf_(u) {
   const m = String(u).match(/^https?:\/\/([^\/?#]+)/i);
   return m ? m[1] : u;
 }
 
-function json_(o) {
+function mumJson_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// Entry points. Remove these two if your project already has its own doPost / doGet (see note at top).
+function doPost(e) { return mumHandlePost(e); }
+function doGet() { return mumHandleGet(); }
